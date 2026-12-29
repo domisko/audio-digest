@@ -26,89 +26,18 @@ body {
   overflow-x: hidden;
 }
 
-/* --- Animated background --- */
+/* --- Simple editorial background --- */
 
 .background {
   position: fixed;
   inset: 0;
   z-index: -1;
-  overflow: hidden;
   pointer-events: none;
-}
-
-.blob-wrap {
-  will-change: transform;
-}
-
-.blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(65px);
-  opacity: 0.38;
-  will-change: transform;
-}
-
-.blob-a {
-  width: 420px;
-  height: 420px;
-  left: -120px;
-  top: -100px;
-  background: var(--accent);
-  animation: drift-a 26s ease-in-out infinite;
-}
-
-.blob-b {
-  width: 380px;
-  height: 380px;
-  right: -140px;
-  top: 20%;
-  background: #a15bef;
-  animation: drift-b 32s ease-in-out infinite;
-}
-
-.blob-c {
-  width: 320px;
-  height: 320px;
-  left: 20%;
-  bottom: -160px;
-  background: #5befc0;
-  animation: drift-c 30s ease-in-out infinite;
-}
-
-@keyframes drift-a {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(80px, 60px) scale(1.15);
-  }
-}
-
-@keyframes drift-b {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-60px, 40px) scale(1.1);
-  }
-}
-
-@keyframes drift-c {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(40px, -50px) scale(1.2);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .blob {
-    animation: none;
-  }
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, #5b8def1a 0%, transparent 65%),
+    radial-gradient(#ffffff0d 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
 }
 
 /* --- Layout --- */
@@ -494,35 +423,234 @@ header h1 {
 .segment-actions {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 1rem;
-  margin-top: 0.75rem;
+  gap: 0.75rem 1rem;
+  margin-top: 0.85rem;
   font-size: 0.8rem;
 }
 
-.source-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-}
+/* --- Overlapping source avatar stack --- */
 
-.source-item {
+.source-stack {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
 }
 
-.source-badge {
+.source-stack-item {
+  position: relative;
+  display: inline-flex;
+  margin-left: -10px;
+  transition: transform 0.16s ease, margin 0.16s ease;
+  z-index: 1;
+}
+
+.source-stack-item:first-child {
+  margin-left: 0;
+}
+
+.source-stack:hover .source-stack-item {
+  margin-left: -4px;
+}
+
+.source-stack:hover .source-stack-item:first-child {
+  margin-left: 0;
+}
+
+.source-stack-item:hover,
+.source-stack-item:focus-within {
+  z-index: 10;
+  transform: translateY(-2px) scale(1.08);
+}
+
+.source-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2.5px solid var(--card);
+  background: #232833;
+  color: var(--fg);
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: center;
+  overflow: hidden;
+  text-decoration: none;
+  font-size: 0.7rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.15s ease;
+}
+
+.source-stack-item:hover .source-avatar,
+.source-stack-item:focus-within .source-avatar {
+  border-color: var(--accent);
+}
+
+.source-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #fff;
+}
+
+.source-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  background: #12151c;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.38rem 0.65rem;
+  font-size: 0.75rem;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 20;
+}
+
+.source-tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--border);
+}
+
+.source-tooltip-cta {
+  color: var(--accent);
+  margin-left: 0.35rem;
+}
+
+.source-stack-item:hover .source-tooltip,
+.source-stack-item:focus-within .source-tooltip {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* --- Fact-check --- */
+
+.fact-check {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
+}
+
+.fact-check summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
-.source-badge img {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
+.fact-check summary::-webkit-details-marker {
+  display: none;
+}
+
+.fact-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.fact-badge.verdict-belegt {
+  background: #22c55e22;
+  color: #4ade80;
+}
+
+.fact-badge.verdict-teilweise_belegt {
+  background: #eab30822;
+  color: #facc15;
+}
+
+.fact-badge.verdict-unklar {
+  background: #94a3b822;
+  color: #cbd5e1;
+}
+
+.fact-badge.verdict-unbelegt {
+  background: #ef444422;
+  color: #f87171;
+}
+
+.fact-check-body {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.fact-check-body p {
+  margin: 0 0 0.4rem;
+}
+
+.fact-check-body ul {
+  margin: 0.25rem 0 0.4rem;
+  padding-left: 1.1rem;
+}
+
+.fact-check-label {
+  font-weight: 600;
+  color: var(--fg);
+  font-size: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+/* --- Digest evaluation metadata --- */
+
+.digest-meta {
+  margin-top: 1.5rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem 1.1rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.digest-meta-title {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 0.6rem;
+}
+
+.digest-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.65rem 1rem;
+}
+
+.digest-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.digest-meta-label {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.digest-meta-value {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
 }
 
 .transcript-text {

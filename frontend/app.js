@@ -5,47 +5,6 @@
 const API_BASE = document.querySelector('meta[name="api-base"]').content;
 const PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2];
 
-// --- Background: blobs drift on their own (CSS keyframes) and additionally
-// ease toward the pointer position for a subtle interactive parallax, without
-// fighting the CSS animation since the pointer offset is applied to a wrapper
-// element around each blob rather than the blob itself.
-function initBackgroundParallax() {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  const wraps = [...document.querySelectorAll(".blob-wrap")].map((wrap) => ({
-    el: wrap,
-    depth: Number(wrap.dataset.depth) || 0.5,
-    x: 0,
-    y: 0,
-  }));
-  if (wraps.length === 0) return;
-
-  let targetX = 0;
-  let targetY = 0;
-
-  window.addEventListener("pointermove", (e) => {
-    targetX = e.clientX / window.innerWidth - 0.5;
-    targetY = e.clientY / window.innerHeight - 0.5;
-  });
-
-  const MAX_SHIFT_PX = 110;
-
-  function tick() {
-    for (const wrap of wraps) {
-      const goalX = targetX * MAX_SHIFT_PX * wrap.depth;
-      const goalY = targetY * MAX_SHIFT_PX * wrap.depth;
-      wrap.x += (goalX - wrap.x) * 0.09;
-      wrap.y += (goalY - wrap.y) * 0.09;
-      const scale = 1 + (Math.abs(targetX) + Math.abs(targetY)) * 0.12 * wrap.depth;
-      wrap.el.style.transform = `translate(${wrap.x.toFixed(1)}px, ${wrap.y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
-    }
-    requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
-}
-
-initBackgroundParallax();
-
 const el = {
   loading: document.getElementById("state-loading"),
   empty: document.getElementById("state-empty"),
@@ -54,10 +13,12 @@ const el = {
   date: document.getElementById("date"),
   segments: document.getElementById("segments"),
   tagFilter: document.getElementById("tag-filter"),
+  digestMeta: document.getElementById("digest-meta"),
 };
 
 let currentSegments = [];
-let activeTag = null;
+let allTags = [];
+let activeTags = new Set();
 
 function showState(name) {
   for (const key of ["loading", "empty", "error", "digest"]) {
@@ -104,9 +65,74 @@ function renderSegment(segment, index) {
     wrapper.appendChild(renderToneScale(segment.tone_axis, segment.tone_score));
   }
 
+  if (segment.fact_check) {
+    wrapper.appendChild(renderFactCheck(segment.fact_check));
+  }
+
   wrapper.appendChild(renderActions(segment));
 
   return wrapper;
+}
+
+const FACT_CHECK_LABELS = {
+  belegt: "✓ Belegt",
+  teilweise_belegt: "~ Teilweise belegt",
+  unklar: "? Unklar",
+  unbelegt: "! Unbelegt",
+};
+
+function renderFactCheck(fc) {
+  const details = document.createElement("details");
+  details.className = "fact-check";
+
+  const summary = document.createElement("summary");
+  const badge = document.createElement("span");
+  badge.className = `fact-badge verdict-${fc.verdict}`;
+  badge.textContent = FACT_CHECK_LABELS[fc.verdict] || fc.verdict;
+  summary.appendChild(badge);
+
+  const meta = document.createElement("span");
+  meta.textContent = `Quellenabgleich · ${Math.max(0, Math.min(100, fc.confidence))}% Sicherheit`;
+  summary.appendChild(meta);
+  details.appendChild(summary);
+
+  const body = document.createElement("div");
+  body.className = "fact-check-body";
+
+  const summaryText = document.createElement("p");
+  summaryText.textContent = fc.summary;
+  body.appendChild(summaryText);
+
+  if (fc.checked_claims && fc.checked_claims.length) {
+    const label = document.createElement("div");
+    label.className = "fact-check-label";
+    label.textContent = "Geprüfte Aussagen";
+    body.appendChild(label);
+    const list = document.createElement("ul");
+    for (const claim of fc.checked_claims) {
+      const li = document.createElement("li");
+      li.textContent = claim;
+      list.appendChild(li);
+    }
+    body.appendChild(list);
+  }
+
+  if (fc.caveats && fc.caveats.length) {
+    const label = document.createElement("div");
+    label.className = "fact-check-label";
+    label.textContent = "Hinweise";
+    body.appendChild(label);
+    const list = document.createElement("ul");
+    for (const caveat of fc.caveats) {
+      const li = document.createElement("li");
+      li.textContent = caveat;
+      list.appendChild(li);
+    }
+    body.appendChild(list);
+  }
+
+  details.appendChild(body);
+  return details;
 }
 
 function renderActions(segment) {
@@ -129,59 +155,76 @@ function renderActions(segment) {
       ? segment.sources
       : segment.source_name
         ? [{ name: segment.source_name, url: segment.source_article_url }]
-        : [];
+        : segment.source_article_url
+          ? [{ name: hostnameLabel(segment.source_article_url), url: segment.source_article_url }]
+          : [];
 
-  const sourceList = document.createElement("div");
-  sourceList.className = "source-list";
-  for (const source of sources) {
-    sourceList.appendChild(renderSource(source));
-  }
-  if (sources.length) actions.appendChild(sourceList);
-
-  if (!sources.length) {
-    actions.appendChild(renderArticleLink(segment.source_article_url, "Mehr erfahren ↗"));
+  if (sources.length) {
+    const stack = document.createElement("div");
+    stack.className = "source-stack";
+    stack.setAttribute("aria-label", "Quellen");
+    for (const source of sources) {
+      stack.appendChild(renderSourceAvatar(source));
+    }
+    actions.appendChild(stack);
   }
 
   return actions;
 }
 
-function renderSource(source) {
-  const item = document.createElement("span");
-  item.className = "source-item";
+function hostnameLabel(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "Quelle";
+  }
+}
 
-  const badge = document.createElement("span");
-  badge.className = "source-badge";
+function renderSourceAvatar(source) {
+  const item = document.createElement("span");
+  item.className = "source-stack-item";
+
+  const initial = (source.name || hostnameLabel(source.url)).trim().charAt(0).toUpperCase() || "?";
+
+  const avatar = document.createElement("a");
+  avatar.className = "source-avatar";
+  avatar.href = source.url;
+  avatar.target = "_blank";
+  avatar.rel = "noopener noreferrer";
+  avatar.setAttribute("aria-label", `${source.name} öffnen`);
 
   const favicon = document.createElement("img");
   favicon.alt = "";
-  favicon.width = 14;
-  favicon.height = 14;
-  favicon.addEventListener("error", () => favicon.remove());
+  favicon.width = 32;
+  favicon.height = 32;
+  favicon.addEventListener("error", () => {
+    favicon.remove();
+    avatar.textContent = initial;
+  });
   try {
     const hostname = new URL(source.url).hostname;
-    favicon.src = `https://www.google.com/s2/favicons?domain=${hostname}&sz=32`;
+    favicon.src = `https://www.google.com/s2/favicons?domain=${hostname}&sz=64`;
+    avatar.appendChild(favicon);
   } catch {
-    favicon.remove();
+    avatar.textContent = initial;
   }
-  badge.appendChild(favicon);
+  item.appendChild(avatar);
 
-  const name = document.createElement("span");
-  name.textContent = source.name;
-  badge.appendChild(name);
-  item.appendChild(badge);
+  const tooltip = document.createElement("a");
+  tooltip.className = "source-tooltip";
+  tooltip.href = source.url;
+  tooltip.target = "_blank";
+  tooltip.rel = "noopener noreferrer";
+  const nameSpan = document.createElement("span");
+  nameSpan.textContent = source.name || hostnameLabel(source.url);
+  tooltip.appendChild(nameSpan);
+  const cta = document.createElement("span");
+  cta.className = "source-tooltip-cta";
+  cta.textContent = "↗";
+  tooltip.appendChild(cta);
+  item.appendChild(tooltip);
 
-  item.appendChild(renderArticleLink(source.url, "Mehr erfahren ↗"));
   return item;
-}
-
-function renderArticleLink(url, label) {
-  const link = document.createElement("a");
-  link.className = "article-link";
-  link.href = url;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = label;
-  return link;
 }
 
 function renderToneScale(axis, score) {
@@ -206,47 +249,106 @@ function renderToneScale(axis, score) {
   return tone;
 }
 
-// --- Tag filter bar ---
+// --- Tag filter bar (multi-select, no "Alle" pill) ---
 
 function renderTagFilter(segments) {
-  const tags = [...new Set(segments.flatMap((s) => s.tags || []))];
+  allTags = [...new Set(segments.flatMap((s) => s.tags || []))];
   el.tagFilter.innerHTML = "";
 
-  if (tags.length === 0) {
+  if (allTags.length === 0) {
     el.tagFilter.hidden = true;
     return;
   }
   el.tagFilter.hidden = false;
 
-  const allChip = document.createElement("button");
-  allChip.type = "button";
-  allChip.className = "tag-chip" + (activeTag === null ? " active" : "");
-  allChip.textContent = "Alle";
-  allChip.addEventListener("click", () => setActiveTag(null));
-  el.tagFilter.appendChild(allChip);
-
-  for (const tag of tags) {
+  for (const tag of allTags) {
     const chip = document.createElement("button");
     chip.type = "button";
-    chip.className = "tag-chip" + (activeTag === tag ? " active" : "");
+    const isActive = activeTags.has(tag);
+    chip.className = "tag-chip" + (isActive ? " active" : "");
+    chip.setAttribute("aria-pressed", String(isActive));
     chip.textContent = tag;
-    chip.addEventListener("click", () => setActiveTag(tag));
+    chip.addEventListener("click", () => toggleTag(tag));
     el.tagFilter.appendChild(chip);
   }
 }
 
-function setActiveTag(tag) {
-  activeTag = tag;
+function toggleTag(tag) {
+  // When all tags are active, clicking one narrows directly to that tag.
+  // Subsequent clicks add/remove tags; clearing the last one restores all.
+  if (activeTags.size === allTags.length && allTags.length > 1) {
+    activeTags = new Set([tag]);
+  } else if (activeTags.has(tag)) {
+    activeTags.delete(tag);
+    if (activeTags.size === 0) {
+      activeTags = new Set(allTags);
+    }
+  } else {
+    activeTags.add(tag);
+  }
   renderTagFilter(currentSegments);
   renderSegmentList();
 }
 
 function renderSegmentList() {
   el.segments.innerHTML = "";
+  const filterActive = allTags.length > 0 && activeTags.size < allTags.length;
   currentSegments.forEach((segment, index) => {
-    if (activeTag !== null && !(segment.tags || []).includes(activeTag)) return;
+    if (filterActive && !(segment.tags || []).some((t) => activeTags.has(t))) return;
     el.segments.appendChild(renderSegment(segment, index));
   });
+}
+
+function formatNumber(n) {
+  return typeof n === "number" ? n.toLocaleString("de-DE") : "–";
+}
+
+function renderGenerationMeta(stats) {
+  el.digestMeta.innerHTML = "";
+  if (!stats) {
+    el.digestMeta.hidden = true;
+    return;
+  }
+
+  const title = document.createElement("p");
+  title.className = "digest-meta-title";
+  title.textContent = "Auswertung";
+  el.digestMeta.appendChild(title);
+
+  const grid = document.createElement("div");
+  grid.className = "digest-meta-grid";
+
+  const addItem = (label, value) => {
+    const item = document.createElement("div");
+    item.className = "digest-meta-item";
+    const lbl = document.createElement("span");
+    lbl.className = "digest-meta-label";
+    lbl.textContent = label;
+    const val = document.createElement("span");
+    val.className = "digest-meta-value";
+    val.textContent = value;
+    item.appendChild(lbl);
+    item.appendChild(val);
+    grid.appendChild(item);
+  };
+
+  addItem("Modell", stats.model || stats.provider || "–");
+  if (stats.total_tokens !== null && stats.total_tokens !== undefined) {
+    const breakdown =
+      stats.prompt_tokens != null && stats.completion_tokens != null
+        ? ` (${formatNumber(stats.prompt_tokens)} in / ${formatNumber(stats.completion_tokens)} out)`
+        : "";
+    addItem("Tokens (Digest)", `${formatNumber(stats.total_tokens)}${breakdown}`);
+  }
+  if (stats.fact_check_model) {
+    addItem("Faktencheck-Modell", stats.fact_check_model);
+  }
+  if (stats.fact_check_tokens !== null && stats.fact_check_tokens !== undefined) {
+    addItem("Tokens (Faktencheck)", formatNumber(stats.fact_check_tokens));
+  }
+
+  el.digestMeta.appendChild(grid);
+  el.digestMeta.hidden = false;
 }
 
 // --- Player: wavesurfer.js waveform + our own controls around it ---
@@ -475,15 +577,28 @@ function render(result) {
   player.setSrc(isStaticDemo ? "./latest.mp3" : `${API_BASE}/api/digest/today/audio`);
 
   currentSegments = result.script.segments;
-  activeTag = null;
+  allTags = [...new Set(currentSegments.flatMap((s) => s.tags || []))];
+  activeTags = new Set(allTags);
   renderTagFilter(currentSegments);
   renderSegmentList();
+  renderGenerationMeta(result.generation_stats);
 
-  if (currentSegments.some((s) => s.tone_axis)) {
+  el.digest.querySelectorAll(".tone-caveat").forEach((node) => node.remove());
+  const hasTone = currentSegments.some((s) => s.tone_axis);
+  const hasFactCheck = currentSegments.some((s) => s.fact_check);
+  if (hasTone || hasFactCheck) {
     const caveat = document.createElement("p");
     caveat.className = "tone-caveat";
-    caveat.textContent =
-      "Die Tonalitäts-Skalen sind eine subjektive, KI-generierte stilistische Einschätzung — kein Faktencheck.";
+    const parts = [];
+    if (hasTone) {
+      parts.push("Die Tonalitäts-Skalen sind eine subjektive, KI-generierte stilistische Einschätzung.");
+    }
+    if (hasFactCheck) {
+      parts.push(
+        "Der Faktencheck ist ein automatischer Quellenabgleich gegen die abgerufenen Originalartikel — kein unabhängiger redaktioneller Faktencheck."
+      );
+    }
+    caveat.textContent = parts.join(" ");
     el.digest.appendChild(caveat);
   }
 }

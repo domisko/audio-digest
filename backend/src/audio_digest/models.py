@@ -38,6 +38,28 @@ class SourceRef(BaseModel):
     url: HttpUrl
 
 
+class FactCheck(BaseModel):
+    """Automated source-grounding check comparing a segment against its cited articles."""
+
+    verdict: Literal["belegt", "teilweise_belegt", "unklar", "unbelegt"]
+    confidence: int
+    summary: str
+    checked_claims: list[str] = []
+    caveats: list[str] = []
+
+
+class GenerationStats(BaseModel):
+    """Model and token usage metadata captured during digest generation."""
+
+    provider: str
+    model: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    fact_check_model: str | None = None
+    fact_check_tokens: int | None = None
+
+
 class ScriptSegment(BaseModel):
     source_article_url: HttpUrl
     # URLs of further input articles reporting the SAME event, which the model
@@ -61,6 +83,9 @@ class ScriptSegment(BaseModel):
     # Subjective, model-generated tone observation — never framed as fact-checking.
     tone_axis: str | None = None
     tone_score: int | None = None
+    # Populated by the optional post-summarization fact-check pass comparing
+    # the generated text against the original cited articles.
+    fact_check: FactCheck | None = None
     # Populated by the pipeline after TTS synthesis (not by the LLM) — the
     # offset in the final audio file where this segment's narration starts,
     # so the frontend can link a segment straight to its point in the audio.
@@ -86,3 +111,4 @@ class DigestResult(BaseModel):
     audio_path: str
     delivered: bool
     delivery_message_id: str | None = None
+    generation_stats: GenerationStats | None = None

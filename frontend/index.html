@@ -8,14 +8,10 @@
          file separately during local frontend-only development. -->
     <meta name="api-base" content="" />
     <title>Audio Daily Digest</title>
-    <link rel="stylesheet" href="style.css?v=11" />
+    <link rel="stylesheet" href="style.css?v=12" />
   </head>
   <body>
-    <div class="background" aria-hidden="true">
-      <div class="blob-wrap" id="blob-wrap-a" data-depth="0.4"><div class="blob blob-a"></div></div>
-      <div class="blob-wrap" id="blob-wrap-b" data-depth="0.7"><div class="blob blob-b"></div></div>
-      <div class="blob-wrap" id="blob-wrap-c" data-depth="0.55"><div class="blob blob-c"></div></div>
-    </div>
+    <div class="background" aria-hidden="true"></div>
 
     <main>
       <header>
@@ -123,10 +119,11 @@
         <div id="tag-filter" class="tag-filter" hidden></div>
 
         <article id="segments"></article>
+        <section id="digest-meta" class="digest-meta" hidden></section>
       </section>
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@7/dist/wavesurfer.min.js"></script>
-    <script src="app.js?v=8"></script>
+    <script src="app.js?v=9"></script>
   </body>
 </html>

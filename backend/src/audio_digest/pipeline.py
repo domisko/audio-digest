@@ -9,7 +9,7 @@ from mutagen.mp3 import MP3
 
 from audio_digest.config import Settings
 from audio_digest.delivery.telegram import send_digest
-from audio_digest.models import Article, DigestResult, Script, SourceRef
+from audio_digest.models import Article, DigestResult, GenerationStats, Script, SourceRef
 from audio_digest.newsletter import render_newsletter_text
 from audio_digest.scraper.pipeline import fetch_articles, select_articles
 from audio_digest.storage import latest_audio_path, save_latest
@@ -124,6 +124,11 @@ async def run_daily_digest(settings: Settings) -> DigestResult:
     script = summarizer.summarize(articles, digest_date=now.date())
     _attach_source_names(script, articles)
 
+    try:
+        summarizer.fact_check(script, articles)
+    except Exception:
+        logger.warning("Fact-check pass failed; continuing without fact-check data", exc_info=True)
+
     tts = get_tts(settings)
     audio_path = latest_audio_path(settings.output_dir)
     await _synthesize_script_audio(tts, script, audio_path)
@@ -143,6 +148,9 @@ async def run_daily_digest(settings: Settings) -> DigestResult:
         except Exception:
             logger.warning("Telegram delivery failed", exc_info=True)
 
+    generation_stats = (
+        summarizer.last_stats if isinstance(summarizer.last_stats, GenerationStats) else None
+    )
     result = DigestResult(
         digest_date=now.date(),
         articles_used=articles,
@@ -150,6 +158,7 @@ async def run_daily_digest(settings: Settings) -> DigestResult:
         audio_path=str(audio_path),
         delivered=delivered,
         delivery_message_id=delivery_message_id,
+        generation_stats=generation_stats,
     )
     save_latest(result, settings.output_dir)
     return result

@@ -70,3 +70,34 @@ Artikel:
 
 def render_article(index: int, title: str, source: str, text: str, url: str) -> str:
     return f"{index}. [{source}] {title}\nURL: {url}\n{text}\n"
+
+
+FACT_CHECK_SYSTEM_PROMPT = """\
+Du bist ein strenger, neutraler Faktenprüfer für einen Nachrichten-Digest. \
+Deine Aufgabe ist es, jede erzeugte Meldung (headline, summary_short, narration) \
+ausschließlich gegen die zugehörigen Originalartikel abzugleichen.
+
+Prüfe für jede Meldung (erkennbar an segment_index):
+- verdict:
+  - "belegt": alle wesentlichen Kernaussagen sind direkt durch die Quellen gedeckt.
+  - "teilweise_belegt": der Kern stimmt, aber einzelne Details, Zahlen oder Zuspitzungen \
+sind verkürzt, unscharf oder nur teilweise in den Quellen zu finden.
+  - "unklar": die Quellen sind zu knapp, vage oder widersprüchlich für ein klares Urteil.
+  - "unbelegt": mindestens eine zentrale Aussage wird von den Quellen nicht gestützt oder \
+widerspricht ihnen.
+- confidence: Ganzzahl von 0 bis 100 für deine Sicherheit bei diesem Urteil.
+- summary: genau EIN knapper Satz auf Deutsch mit dem Prüfergebnis.
+- checked_claims: 1 bis 3 kurze Kernaussagen, die du geprüft hast (auf Deutsch).
+- caveats: konkrete Hinweise auf fehlende Belege, Abweichungen zwischen Quellen oder \
+ungeprüfte Zusätze (leer lassen, wenn es keine gibt).
+
+Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, das exakt diesem Schema \
+entspricht, kein weiterer Text:
+{schema}
+"""
+
+FACT_CHECK_USER_PROMPT_TEMPLATE = """\
+Prüfe die folgenden Meldungen gegen die jeweils angegebenen Originalartikel.
+
+{segments_block}
+"""
