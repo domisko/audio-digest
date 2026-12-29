@@ -21,7 +21,7 @@ DEFAULT_MODEL = "google/gemini-2.5-flash"
 MAX_RETRIES = 2
 
 
-def _sanitize_json_schema(node: object) -> object:
+def _sanitize_json_schema(schema: dict[str, object]) -> dict[str, object]:
     """Remove length constraints when paired with `format` for xgrammar compatibility.
 
     Pydantic's `HttpUrl` emits `format: "uri"` together with `minLength`/`maxLength`.
@@ -29,15 +29,19 @@ def _sanitize_json_schema(node: object) -> object:
     combine those constraints. Full URL validation still runs locally via
     `Script.model_validate_json`.
     """
+    return _strip_format_length_constraints(schema)  # type: ignore[return-value]
+
+
+def _strip_format_length_constraints(node: object) -> object:
     if isinstance(node, dict):
         has_format = "format" in node
         return {
-            key: _sanitize_json_schema(value)
+            key: _strip_format_length_constraints(value)
             for key, value in node.items()
             if not (has_format and key in {"minLength", "maxLength"})
         }
     if isinstance(node, list):
-        return [_sanitize_json_schema(item) for item in node]
+        return [_strip_format_length_constraints(item) for item in node]
     return node
 
 
