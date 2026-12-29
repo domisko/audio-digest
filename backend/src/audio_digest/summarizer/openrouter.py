@@ -21,13 +21,33 @@ DEFAULT_MODEL = "google/gemini-2.5-flash"
 MAX_RETRIES = 2
 
 
+def _sanitize_json_schema(node: object) -> object:
+    """Remove length constraints when paired with `format` for xgrammar compatibility.
+
+    Pydantic's `HttpUrl` emits `format: "uri"` together with `minLength`/`maxLength`.
+    OpenRouter providers backed by xgrammar (e.g. Recursive) reject schemas that
+    combine those constraints. Full URL validation still runs locally via
+    `Script.model_validate_json`.
+    """
+    if isinstance(node, dict):
+        has_format = "format" in node
+        return {
+            key: _sanitize_json_schema(value)
+            for key, value in node.items()
+            if not (has_format and key in {"minLength", "maxLength"})
+        }
+    if isinstance(node, list):
+        return [_sanitize_json_schema(item) for item in node]
+    return node
+
+
 class OpenRouterSummarizer(Summarizer):
     def __init__(self, api_key: str, model: str = DEFAULT_MODEL, client: OpenAI | None = None):
         self._client = client or OpenAI(api_key=api_key, base_url=OPENROUTER_BASE_URL)
         self._model = model
 
     def summarize(self, articles: list[Article], digest_date: date) -> Script:
-        schema = Script.model_json_schema()
+        schema = _sanitize_json_schema(Script.model_json_schema())
         system_prompt = SYSTEM_PROMPT.format(schema=schema)
         articles_block = "\n".join(
             render_article(
