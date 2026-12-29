@@ -107,9 +107,9 @@ def test_schema_strips_length_constraints_when_format_present() -> None:
 
     summarizer.summarize([_make_article("First")], digest_date=date(2026, 9, 6))
 
-    schema = mock_client.chat.completions.create.call_args.kwargs["response_format"][
-        "json_schema"
-    ]["schema"]
+    schema = mock_client.chat.completions.create.call_args.kwargs["response_format"]["json_schema"][
+        "schema"
+    ]
     assert _find_format_with_length_constraints(schema) == []
     url_schema = schema["$defs"]["ScriptSegment"]["properties"]["source_article_url"]
     assert url_schema["type"] == "string"
